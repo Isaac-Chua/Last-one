@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>&lt;model-viewer&gt; template</title>
+    <meta charset="utf-8">
+    <meta name="description" content="&lt;model-viewer&gt; template">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link type="text/css" href="./styles.css" rel="stylesheet"/>
+ 
+<style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Arial, sans-serif; color: #222; background: #f3f3f3; }
+    .viewer-wrap { position: relative; width: 100%; height: 100vh; min-height: 560px; background: #eee; }
+    model-viewer { width: 100%; height: 100%; background: #eee; --poster-color: #eee; }
+    .panel {
+      position: absolute; z-index: 2; display: flex; flex-wrap: wrap; gap: 8px;
+      padding: 12px; background: rgba(255,255,255,.92); border: 1px solid #ddd;
+      border-radius: 12px; box-shadow: 0 2px 12px rgba(0,0,0,.08);
+    }
+    .variants { top: 14px; left: 14px; }
+    .animations { bottom: 14px; left: 14px; }
+    .views { top: 14px; right: 14px; }
+    .panel strong { flex-basis: 100%; font-size: 13px; }
+    button {
+      border: 1px solid #aaa; background: white; color: #222; border-radius: 7px;
+      padding: 9px 12px; cursor: pointer; font-size: 13px;
+    }
+    button:hover { background: #e9e9e9; }
+    button.active { background: #222; color: white; border-color: #222; }
+    #status {
+      position: absolute; right: 14px; bottom: 14px; z-index: 2; max-width: 42%;
+      padding: 9px 12px; border-radius: 8px; background: rgba(255,255,255,.9);
+      font-size: 12px; color: #444;
+    }
+    .hotspot {
+      display: block; border: 0; border-radius: 20px; padding: 7px 10px;
+      color: white; background: #222; font-size: 12px; white-space: nowrap;
+      box-shadow: 0 2px 8px rgba(0,0,0,.25); transform: translateY(-50%);
+    }
+    .hotspot::before { content: ""; display: inline-block; width: 7px; height: 7px;
+      margin-right: 6px; border-radius: 50%; background: #9fe3b0; }
+    @media (max-width: 650px) {
+      .viewer-wrap { min-height: 700px; }
+      .panel { gap: 5px; padding: 8px; }
+      button { padding: 8px; font-size: 12px; }
+      .animations { bottom: 54px; }
+      #status { left: 14px; right: 14px; bottom: 10px; max-width: none; }
+    }
+  </style>
+
+  </head>
+  <body>
+    <!-- <model-viewer> HTML element -->
+    <model-viewer src="A2 blah.glb" ar ar-modes="webxr scene-viewer quick-look" camera-controls tone-mapping="neutral" poster="poster.png" shadow-intensity="1" autoplay min-camera-orbit="auto auto 1.015m" min-field-of-view="30deg" camera-orbit="-69.47deg 78.58deg 1.015m" field-of-view="30deg" auto-rotate id="gear">
+      <div class="progress-bar hide" slot="progress-bar">
+          <div class="update-bar"></div>
+      </div>
+      <button slot="ar-button" id="ar-button">
+          View in your space
+      </button>
+      <div id="ar-prompt">
+          <img src="ar_hand_prompt.png">
+      </div>
+
+    <!-- Hotspot positions are taken from the uploaded GLB mesh bounds (metres). -->
+    <button class="hotspot" slot="hotspot-roller"
+      data-position="0.4723m 0.1425m 0.0292m" data-normal="0 0 1"
+      aria-label="Roller">Roller</button>
+    <button class="hotspot" slot="hotspot-holder"
+      data-position="0.4541m 0.0915m 0.0309m" data-normal="0 0 1"
+      aria-label="Holder">Holder</button>
+    <button class="hotspot" slot="hotspot-part2"
+      data-position="0.4381m 0.0939m 0.0312m" data-normal="0 0 1"
+      aria-label="Part 2">Part2</button>
+
+    <button slot="ar-button" style="position:absolute;bottom:16px;left:50%;transform:translateX(-50%);">
+      View in your space
+    </button>
+    <div slot="progress-bar" style="height:4px;background:#555;"></div>
+  </model-viewer>
+
+  <div class="panel variants">
+    <strong>Material variants</strong>
+    <button type="button" data-variant="V1">V1</button>
+    <button type="button" data-variant="V2">V2</button>
+    <button type="button" data-variant="V3">V3</button>
+  </div>
+
+  <div class="panel views">
+    <strong>Camera views</strong>
+    <button type="button" data-view="front">Front</button>
+    <button type="button" data-view="top">Top</button>
+    <button type="button" data-view="right">Right</button>
+    <button type="button" data-view="perspective" class="active">Perspective</button>
+  </div>
+
+  <div class="panel animations">
+    <strong>Animations</strong>
+    <button type="button" data-animation="module1">Animation 01</button>
+    <button type="button" data-animation="main">Animation 02</button>
+    <button type="button" data-animation="HeadAction">Animation 03</button>
+    <button type="button" id="pause-animation">Pause</button>
+  </div>
+
+  <div id="status" role="status" aria-live="polite">Loading model…</div>
+</div>
+
+<script>
+  const viewer = document.querySelector('#gear');
+  const statusBox = document.querySelector('#status');
+
+  function setStatus(message) {
+    statusBox.textContent = message;
+  }
+
+  viewer.addEventListener('load', () => {
+    // Do not start any GLB animation automatically. In HTML, autoplay is a
+    // boolean attribute: autoplay="false" still enables it, so keep it absent.
+    viewer.removeAttribute('autoplay');
+    viewer.pause();
+    viewer.currentTime = 0;
+
+    const variants = viewer.availableVariants || [];
+    const animations = viewer.availableAnimations || [];
+    setStatus(
+      'Model loaded. Variants: ' + (variants.join(', ') || 'none') +
+      ' | Animations: ' + (animations.join(', ') || 'none')
+    );
+
+    // Disable buttons if the corresponding item is not actually in the GLB.
+    document.querySelectorAll('[data-variant]').forEach(button => {
+      const exists = variants.includes(button.dataset.variant);
+      button.disabled = !exists;
+      if (!exists) button.title = 'This variant is not present in the GLB';
+    });
+    document.querySelectorAll('[data-animation]').forEach(button => {
+      const exists = animations.includes(button.dataset.animation);
+      button.disabled = !exists;
+      if (!exists) button.title = 'This animation is not present in the GLB';
+    });
+  });
+
+  // Explicitly ensure the viewer starts in a stopped state.
+  viewer.removeAttribute('autoplay');
+
+  viewer.addEventListener('error', () => {
+    setStatus('Could not load A2 blah-animation-reset.glb. Check that the GLB is beside this HTML file and served from a local web server.');
+  });
+
+  // Material variants: these exact names were found in the uploaded GLB.
+  document.querySelectorAll('[data-variant]').forEach(button => {
+    button.addEventListener('click', () => {
+      viewer.variantName = button.dataset.variant;
+      document.querySelectorAll('[data-variant]').forEach(b => b.classList.remove('active'));
+      button.classList.add('active');
+      setStatus('Material variant: ' + button.dataset.variant);
+    });
+  });
+
+  // Switch clips cleanly. The companion GLB has constant base-pose tracks
+  // for nodes that a given clip does not animate, so parts moved by the
+  // previous clip are explicitly returned to their authored rest positions.
+  function playAnimation(name, button) {
+    if (!viewer.availableAnimations.includes(name)) {
+      setStatus('Animation "' + name + '" was not found in this GLB.');
+      return;
+    }
+
+    // Stop the active clip before selecting the next one. Crossfade is disabled
+    // because blending two unrelated clips can temporarily displace the Roller.
+    viewer.pause();
+    viewer.currentTime = 0;
+    viewer.animationName = name;
+    viewer.currentTime = 0;
+    viewer.play();
+
+    document.querySelectorAll('[data-animation]').forEach(b => b.classList.remove('active'));
+    if (button) button.classList.add('active');
+    setStatus('Playing animation: ' + name);
+  }
+
+  document.querySelectorAll('[data-animation]').forEach(button => {
+    button.addEventListener('click', () => {
+      playAnimation(button.dataset.animation, button);
+    });
+  });
+
+  document.querySelector('#pause-animation').addEventListener('click', () => {
+    viewer.pause();
+    viewer.currentTime = 0;
+    document.querySelectorAll('[data-animation]').forEach(b => b.classList.remove('active'));
+    setStatus('Animation stopped and returned to its first frame.');
+  });
+
+  // Camera orbit uses theta (around vertical axis), phi (down from top), radius.
+  const cameraViews = {
+    front:       '0deg 90deg 0.42m',
+    top:         '0deg 0deg 0.42m',
+    right:       '90deg 90deg 0.42m',
+    perspective: '-45deg 70deg 0.42m'
+  };
+  document.querySelectorAll('[data-view]').forEach(button => {
+    button.addEventListener('click', () => {
+      viewer.cameraOrbit = cameraViews[button.dataset.view];
+      viewer.jumpCameraToGoal();
+      document.querySelectorAll('[data-view]').forEach(b => b.classList.remove('active'));
+      button.classList.add('active');
+      setStatus('Camera view: ' + button.dataset.view);
+    });
+  });
+
+
+</script>
+
+    <script src="script.js"></script>
+    <!-- Loads <model-viewer> for browsers: -->
+    <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.4.0/model-viewer.min.js"></script>
+  </body>
+</html>
